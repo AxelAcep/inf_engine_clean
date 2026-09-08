@@ -19,6 +19,7 @@ math quaternion yang juga ada di tracking_engine.py. Sekarang:
     pose kalibrasi (idle) alih-alih maksa pakai data tracking basi/kosong.
 """
 import queue
+import sys
 import threading
 import time
 
@@ -38,6 +39,12 @@ _L_SHOULDER, _R_SHOULDER = 11, 12
 _L_HIP, _R_HIP = 23, 24
 
 _IDENTITY_QUAT = (0.0, 0.0, 0.0, 1.0)
+
+# CAP_DSHOW (DirectShow) cuma valid di Windows. Di platform lain (Linux/
+# Fedora, macOS) biarkan OpenCV auto-pilih backend terbaik yang ke-compile
+# (biasanya V4L2 di Linux) — maksa backend spesifik yang gak kepasang malah
+# bikin kamera gagal dibuka sama sekali, bukan cuma pelan.
+_CAMERA_BACKEND = cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY
 
 
 class FaceRecognitionEngine:
@@ -261,7 +268,7 @@ class FaceRecognitionEngine:
             min_tracking_confidence=config.MIN_POSE_TRACKING_CONFIDENCE,
         )
 
-        cap = cv2.VideoCapture(self.camera_index, cv2.CAP_DSHOW)
+        cap = cv2.VideoCapture(self.camera_index, _CAMERA_BACKEND)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, config.CAMERA_WIDTH)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, config.CAMERA_HEIGHT)
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)

@@ -39,12 +39,11 @@ Jalankan: `python main.py`
 
 ## Hal yang PERLU diperhatikan sebelum/pas migrasi ke Fedora (belum difix, sengaja ditunda)
 
-1. **`cv2.CAP_DSHOW` di `modelmonitorv2.py` (`_worker_loop`) itu backend Windows-only
-   (DirectShow).** Di Linux ini harus diganti (biasanya cukup buang argumen
-   backend-nya, biar OpenCV auto-pilih V4L2, atau eksplisit `cv2.CAP_V4L2`).
-   **Ini BUKAN cuma soal rapi-rapi — kalau gak diganti, capture kamera
-   kemungkinan besar GAK JALAN SAMA SEKALI di Fedora**, beda dari
-   masalah-masalah lain di bawah yang "cuma" soal kualitas/performa.
+1. ~~`cv2.CAP_DSHOW` di `modelmonitorv2.py` itu backend Windows-only~~ —
+   **SUDAH DIBERESKAN**: sekarang platform-aware lewat `_CAMERA_BACKEND`
+   (`sys.platform`) — Windows tetap `CAP_DSHOW`, platform lain jatuh ke
+   `cv2.CAP_ANY` (OpenCV auto-pilih backend yang ke-compile, biasanya V4L2
+   di Linux).
 2. **Mode debug standalone (`python modelmonitorv2.py` langsung, atau
    `config.DEBUG_SHOW_CAMERA_WINDOW=True`) motong `cv2.imshow()`/`waitKey()`
    dari background thread** — ini pola yang gak thread-safe di OpenCV HighGUI,
