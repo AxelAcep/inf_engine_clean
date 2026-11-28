@@ -1,7 +1,7 @@
 import moderngl
 import numpy as np
 import glm
-from vrm_loader import get_image_data
+from vrm_loader import get_accessor_data, get_image_data
 import config
 
 MAX_JOINTS = config.MAX_JOINTS
@@ -183,10 +183,30 @@ class VRMRenderer:
         self.default_normal.filter = (moderngl.NEAREST, moderngl.NEAREST)
 
         self.draw_list = []
+        self.eye_buffers = {}
+        self.last_eye_weights = {}
         for prim in primitives:
-            vbo = self.ctx.buffer(prim["positions"].tobytes())
+            geometry = prim.get("eye_geometry")
+            if geometry and geometry[2]:
+                if geometry not in self.eye_buffers:
+                    streams = []
+                    for field in ("positions", "normals"):
+                        base = prim[field]
+                        buffer = self.ctx.buffer(base, dynamic=True)
+                        deltas = []
+                        for name, scale, pos_index, norm_index in geometry[2]:
+                            index = pos_index if field == "positions" else norm_index
+                            if index is not None:
+                                delta = get_accessor_data(vrm, index, buffer_data)
+                                deltas.append((name, delta * scale))
+                        streams.append((buffer, base, deltas))
+                    self.eye_buffers[geometry] = streams
+                position_stream, normal_stream = self.eye_buffers[geometry]
+                vbo, nbo = position_stream[0], normal_stream[0]
+            else:
+                vbo = self.ctx.buffer(prim["positions"])
+                nbo = self.ctx.buffer(prim["normals"])
             uvbo = self.ctx.buffer(prim["uvs"].tobytes())
-            nbo = self.ctx.buffer(prim["normals"].tobytes())
             ibo = self.ctx.buffer(prim["indices"].tobytes())
 
             n_verts = prim["positions"].shape[0]
@@ -253,7 +273,22 @@ class VRMRenderer:
         flat = np.array([list(m) for m in matrices], dtype=np.float32).flatten()
         self.prog["u_joint_matrices"].write(flat.tobytes())
 
-    def render(self, mvp, model, joint_matrices_by_skin=None):
+    def _update_eyes(self, weights):
+        if weights == self.last_eye_weights:
+            return
+        for streams in self.eye_buffers.values():
+            for buffer, base, deltas in streams:
+                if deltas:
+                    morphed = base.copy()
+                    for name, delta in deltas:
+                        weight = weights.get(name, 0.0)
+                        if weight:
+                            morphed += weight * delta
+                    buffer.write(morphed)
+        self.last_eye_weights = weights.copy()
+
+    def render(self, mvp, model, joint_matrices_by_skin=None, eye_weights=None):
+        self._update_eyes(eye_weights or {})
         self.ctx.enable(moderngl.DEPTH_TEST | moderngl.BLEND)
         # self.ctx.disable(moderngl.CULL_FACE)   # (dibiarkan sebagai komen)
         self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)

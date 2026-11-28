@@ -88,6 +88,8 @@ class FaceRecognitionEngine:
         }
         self._last_face_ts = None
         self._last_pose_ts = None
+        self._face_sample_ms = None
+        self._pose_sample_ms = None
 
         # ── Landmark mentah, hanya dipakai buat debug window ──
         self._debug_face_landmarks = None
@@ -118,6 +120,7 @@ class FaceRecognitionEngine:
     # ─────────────────────────────
     def _face_result_callback(self, result, output_image, timestamp_ms):
         with self._data_lock:
+            self._blendshapes.clear()
             if result.face_blendshapes:
                 for blendshape in result.face_blendshapes[0]:
                     name = blendshape.category_name
@@ -133,7 +136,9 @@ class FaceRecognitionEngine:
             if result.facial_transformation_matrixes:
                 self._bones["Head"] = mat4_to_quat_xyzw(result.facial_transformation_matrixes[0])
 
-            self._last_face_ts = time.monotonic()
+            if result.face_landmarks:
+                self._last_face_ts = time.monotonic()
+                self._face_sample_ms = timestamp_ms
 
         if self.show_debug_window:
             self._debug_face_landmarks = result.face_landmarks or None
@@ -167,6 +172,7 @@ class FaceRecognitionEngine:
             self._bones["Spine"] = spine_quat
             self._bones["Neck"] = spine_quat
             self._last_pose_ts = time.monotonic()
+            self._pose_sample_ms = timestamp_ms
 
         if self.enable_vmc_output:
             self._enqueue_bone("Hips", spine_quat)
@@ -327,22 +333,28 @@ class FaceRecognitionEngine:
             self._osc_thread.join(timeout=2.0)
         print("[INFO] FaceRecognitionEngine stopped.")
 
-    def get_latest_data(self) -> dict:
+    def get_latest_data(self, *, diagnostics=False) -> dict:
         """Snapshot thread-safe dari data tracking terbaru + status deteksi."""
-        now = time.monotonic()
         with self._data_lock:
+            now = time.monotonic()
             is_face_tracking = (
                 self._last_face_ts is not None and (now - self._last_face_ts) <= self.face_timeout
             )
             is_pose_tracking = (
                 self._last_pose_ts is not None and (now - self._last_pose_ts) <= self.pose_timeout
             )
-            return {
+            snapshot = {
                 "blendshapes": dict(self._blendshapes),
                 "bones": dict(self._bones),
                 "is_face_tracking": is_face_tracking,
                 "is_pose_tracking": is_pose_tracking,
             }
+            if diagnostics:
+                elapsed_ms = (now - self._start_time) * 1000
+                for source, sample in (("face", self._face_sample_ms), ("pose", self._pose_sample_ms)):
+                    snapshot[source + "_sample_ms"] = sample
+                    snapshot[source + "_age_ms"] = round(elapsed_ms - sample, 2) if sample is not None else None
+            return snapshot
 
 
 if __name__ == "__main__":

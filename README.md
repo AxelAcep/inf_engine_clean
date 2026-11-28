@@ -8,26 +8,76 @@ Logic-nya SAMA PERSIS (gak ada rewrite), yang dibersihin cuma file mati/duplikat
 - `modelmonitorv3.py` — duplikat 1:1 dari versi LAMA `modelmonitorv2.py`
   (skrip standalone OSC/VMC), gak dipakai `main.py` sama sekali. Kalau
   ternyata masih butuh isinya, ambil manual dari `../inf_engine/modelmonitorv3.py`.
-- `Model/Alice-2.0-52Blendshape.vrm` (copy lokal) — `config.py` sudah pakai
-  path `../../Model/...` (folder `VuiTuber/Model/` yang shared), jadi copy
-  lokal 30MB ini redundant. Kalau struktur folder di Fedora beda, sesuaikan
-  `config.VRM_PATH`.
 - `__pycache__/`, `.claude/` — build artifact & tooling config, bukan app code.
 
 ## Setup di Fedora
 
+Gunakan **Python 3.11**, bukan Python 3.14 bawaan Fedora 43. MediaPipe
+0.10.14 belum menyediakan wheel untuk Python 3.14. Kalau Python 3.11 sudah
+terpasang:
+
 ```bash
-cd inf_engine_clean
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Pastikan juga folder `VuiTuber/Model/` (dua level di atas folder ini) ada
-dan berisi file VRM yang di-pointing `config.VRM_PATH` — sesuaikan kalau
-struktur foldernya beda dari Windows.
+Alternatif dengan [uv](https://docs.astral.sh/uv/), tanpa mengganti Python
+sistem:
 
-Jalankan: `python main.py`
+```bash
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+```
+
+Environment `.venv` yang disiapkan dalam sesi setup sudah memakai Python
+3.11 lokal di `.python/`. Kedua folder ini harus tetap ada; jangan salin
+virtual environment ke mesin lain, buat ulang di sana.
+
+Model MediaPipe (`face_landmarker.task` dan `pose_landmarker_lite.task`)
+sudah disertakan. Default karakter **VRM 0.x** adalah
+`Model/Alice-2.0-52Blendshape.vrm`. Jalankan dari folder proyek:
+
+```bash
+./run.sh
+```
+
+Untuk memakai karakter dari lokasi lain:
+
+```bash
+VRM_PATH='/lokasi/karakter.vrm' ./run.sh
+```
+
+`VRM_PATH` juga boleh relatif ke folder proyek. Kalau variabel tidak diisi,
+default-nya `Model/Alice-2.0-52Blendshape.vrm`.
+
+`run.sh` memakai Python dari `.venv` dan menyiapkan alias library OpenGL
+lokal untuk Fedora yang hanya memasang `libGL.so.1`/`libEGL.so.1`.
+Alias disimpan di `.venv/lib/inf-engine-native`, tanpa mengubah sistem.
+
+Untuk menyelidiki stutter, jalankan `./run.sh --log`. Tekan `M` sesaat
+setelah melihat gerakan tersendat, lalu tutup viewer saat selesai.
+Setiap sesi menulis satu `logs/stutter-*.csv` berisi metrik numerik.
+Kolom `prev_frame_ms` mengukur interval sejak awal frame sebelumnya.
+Durasi tahap di baris yang sama mengukur pekerjaan frame saat ini di CPU,
+termasuk waktu mengirim draw ke OpenGL. Timestamp sampel yang berulang
+berarti beberapa frame memakai hasil deteksi yang sama.
+
+Viewer membutuhkan desktop dan OpenGL 3.3. Tracking membutuhkan webcam
+yang dapat dibuka OpenCV; cek `ls /dev/video*` dan sesuaikan `CAMERA_INDEX`
+di `config.py` bila perlu. Tanpa webcam, viewer tetap dapat menampilkan
+pose idle, tetapi tracking tidak aktif.
+
+Verifikasi fisika tanpa membuka window/kamera (tetap butuh file VRM):
+
+```bash
+VRM_PATH='/lokasi/karakter.vrm' .venv/bin/python verify_spring_bone.py
+```
+
+Jangan pasang `opencv-python`/`opencv-python-headless` di environment yang
+sama. `opencv-contrib-python` sudah menyediakan `cv2` dan memenuhi
+dependency MediaPipe. Pin NumPy 1.26 dipakai untuk kompatibilitas biner
+MediaPipe lama.
 
 ## Kontrol
 

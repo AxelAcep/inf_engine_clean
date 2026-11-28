@@ -1,22 +1,37 @@
-import struct
+from collections import defaultdict
 import io
 import numpy as np
 from pygltflib import GLTF2
 from PIL import Image
 
+from eye_motion import EYE_CHANNELS
+
 
 def get_accessor_data(vrm, accessor_idx, buffer_data):
     accessor = vrm.accessors[accessor_idx]
-    buffer_view = vrm.bufferViews[accessor.bufferView]
-    start = buffer_view.byteOffset + (accessor.byteOffset or 0)
-    type_count = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
-    component_type = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}
-    n = type_count[accessor.type]
-    fmt = component_type[accessor.componentType]
-    byte_size = struct.calcsize(fmt)
-    total_bytes = accessor.count * n * byte_size
-    raw = buffer_data[start:start + total_bytes]
-    return np.frombuffer(raw, dtype=np.dtype(fmt)).reshape(accessor.count, n)
+    width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[accessor.type]
+    dtypes = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+    dtype = np.dtype(dtypes[accessor.componentType])
+
+    def read(view_index, offset, count, columns, element_type):
+        view = vrm.bufferViews[view_index]
+        item_size = element_type.itemsize
+        return np.ndarray((count, columns), dtype=element_type, buffer=buffer_data,
+                          offset=(view.byteOffset or 0) + (offset or 0),
+                          strides=(view.byteStride or columns * item_size, item_size))
+
+    if accessor.bufferView is None:
+        data = np.zeros((accessor.count, width), dtype=dtype)
+    else:
+        data = read(accessor.bufferView, accessor.byteOffset, accessor.count, width, dtype)
+    sparse = accessor.sparse
+    if sparse and sparse.count:
+        indices, values = sparse.indices, sparse.values
+        rows = read(indices.bufferView, indices.byteOffset, sparse.count, 1,
+                    np.dtype(dtypes[indices.componentType])).ravel()
+        data = data.copy()
+        data[rows] = read(values.bufferView, values.byteOffset, sparse.count, width, dtype)
+    return data
 
 
 def normalize_weights(raw, dtype_str):
@@ -85,6 +100,13 @@ def load_vrm(filepath):
         if node.mesh is not None:
             mesh_skin_map[node.mesh] = node.skin  # bisa None kalau node itu gak di-skin
 
+    eye_binds = defaultdict(list)
+    for group in vrm_ext.get("blendShapeMaster", {}).get("blendShapeGroups", []):
+        name = group.get("name")
+        if name in EYE_CHANNELS:
+            for bind in group.get("binds", []):
+                eye_binds[bind["mesh"]].append((name, bind["index"], bind["weight"] / 100.0))
+
     primitives = []
     for mesh_idx, mesh in enumerate(vrm.meshes):
         for prim in mesh.primitives:
@@ -145,7 +167,15 @@ def load_vrm(filepath):
             bump_tex_idx = props.get("bump_tex_idx")
             bump_img_idx = vrm.textures[bump_tex_idx].source if bump_tex_idx is not None and bump_tex_idx < len(vrm.textures) else None
 
+            # Tiap material bisa memakai accessor wajah yang sama. Simpan indeks
+            # agar renderer cukup memperbarui satu pasang vertex buffer bersama.
+            eye_targets = []
+            for name, index, weight in eye_binds[mesh_idx]:
+                if 0 <= index < len(prim.targets or []):
+                    target = prim.targets[index]
+                    eye_targets.append((name, weight, target.get("POSITION"), target.get("NORMAL")))
             primitives.append({
+                "eye_geometry": (prim.attributes.POSITION, prim.attributes.NORMAL, tuple(eye_targets)),
                 "positions": positions,
                 "uvs": uvs,
                 "normals": normals,

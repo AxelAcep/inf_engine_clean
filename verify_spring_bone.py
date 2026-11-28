@@ -3,10 +3,12 @@ verify_spring_bone.py — sanity check numerik SpringBone TANPA GPU/webcam.
 Jalankan: python verify_spring_bone.py
 """
 import glm
+from types import SimpleNamespace
 
 import config
 from vrm_loader import load_vrm
 from pose import PoseController
+from spring_bone import SpringBoneSystem
 
 EPS_LEN = 1e-4
 
@@ -31,6 +33,16 @@ def head_pos_rot(node, cache):
     parent_world = cache[node.parent.index] if node.parent else glm.mat4(1.0)
     hw = parent_world * node.local_matrix(None)
     return glm.vec3(hw[3]), glm.quat_cast(glm.mat3(hw))
+
+
+def test_vrm0_collider_offset():
+    # Pusat bola di depan bone harus tetap di depan setelah impor ke glTF.
+    collider = {"offset": {"x": 0.125, "y": 0.25, "z": 0.5}, "radius": 0.1}
+    secondary = {"colliderGroups": [{"node": 0, "colliders": [collider]}]}
+    vrm = SimpleNamespace(extensions={"VRM": {"secondaryAnimation": secondary}})
+    system = SpringBoneSystem(vrm, {})
+    assert system.collider_groups[0].colliders[0].offset == glm.vec3(0.125, 0.25, -0.5)
+    print("[OK] offset collider VRM0 sesuai sumbu lokal glTF")
 
 
 def test_bone_length_constant():
@@ -114,6 +126,7 @@ def test_gravity_pulls_hair_down():
 
 
 if __name__ == "__main__":
+    test_vrm0_collider_offset()
     test_bone_length_constant()
     test_collision_pushout()
     test_reset_zeroes_velocity()

@@ -101,10 +101,13 @@ class SpringBoneSystem:
         result = []
         for cg in raw_groups:
             node_idx = cg.get("node")
-            colliders = [
-                Collider(node_idx, self._vec3_from_dict(c.get("offset")), float(c.get("radius", 0.01)))
-                for c in (cg.get("colliders", []) or [])
-            ]
+            colliders = []
+            for c in (cg.get("colliders", []) or []):
+                offset = self._vec3_from_dict(c.get("offset"))
+                # Offset collider VRM0 memakai sumbu Z terbalik dari node glTF.
+                # Konversi di sini sebelum pusat bola dihitung di world space.
+                offset.z = -offset.z
+                colliders.append(Collider(node_idx, offset, float(c.get("radius", 0.01))))
             result.append(ColliderGroup(colliders))
         return result
 

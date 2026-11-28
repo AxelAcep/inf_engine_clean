@@ -3,6 +3,7 @@ Satu tempat untuk SEMUA yang perlu di-kalibrasi/di-ubah: path file, ukuran
 window, kamera, warna background, kalibrasi pose tulang, dan parameter
 tracking. Ubah nilai di sini — jangan cari-cari konstanta di tengah logic.
 """
+import os
 from pathlib import Path
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -12,7 +13,11 @@ from pathlib import Path
 # ─────────────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent
 
-VRM_PATH = (BASE_DIR / "../../Model/Alice-2.0-52Blendshape.vrm").resolve()
+# Override lewat environment supaya lokasi model di Fedora tidak harus
+# mengikuti susunan folder mesin lama. Path relatif tetap dihitung dari repo.
+VRM_PATH = (BASE_DIR / Path(os.environ.get(
+    "VRM_PATH", "Model/Alice-2.0-52Blendshape.vrm"
+)).expanduser()).resolve()
 FACE_MODEL_PATH = BASE_DIR / "face_landmarker.task"
 POSE_MODEL_PATH = BASE_DIR / "pose_landmarker_lite.task"
 
@@ -38,6 +43,10 @@ CAMERA_HEIGHT = 720
 SQUINT_OFFSET = 0.2          # kompensasi false-positive eyeSquint
 BLINK_BOOST = 1.4            # penguat skor blink biar kelipan kelihatan tegas
 BLINK_TRIGGER = 0.2          # ambang mulai nge-boost blink
+EYE_BLINK_FLOOR = 0.10       # tahan kelopak terbuka saat skor netral berisik
+EYE_GAZE_FLOOR = 0.06        # abaikan selisih kecil antara dua arah berlawanan
+EYE_BLINK_SPEED = 48.0       # per detik, agar kedip singkat tetap terbaca
+EYE_GAZE_SPEED = 18.0        # per detik, redam getaran iris saat menatap
 
 MIN_POSE_DETECTION_CONFIDENCE = 0.3
 MIN_POSE_PRESENCE_CONFIDENCE = 0.3

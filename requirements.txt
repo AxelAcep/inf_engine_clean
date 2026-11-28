@@ -1,20 +1,16 @@
-# Pinned dari environment Windows yang jalan (.venv311). Kalau setup ulang
-# venv di Fedora dan versi ini gak ketemu/gak cocok sama Python versi kamu
-# di Fedora, longgarkan pin-nya (hapus "==...") lalu pip freeze ulang di sini
-# supaya folder ini selalu merepresentasikan environment yang BENERAN kepake.
+# Gunakan Python 3.11 (lihat .python-version). MediaPipe 0.10.14 memakai
+# ekstensi biner generasi NumPy 1.x, jadi NumPy dipertahankan di 1.26.
 
 moderngl==5.12.0
 moderngl-window==3.1.1
 pyglm==2.8.3
 pygltflib==1.16.5
 pillow==12.1.1
-numpy==2.4.2
-opencv-python==4.13.0.92
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
 mediapipe==0.10.14
 python-osc==1.9.3
 
-# CATATAN: environment lama (Windows) ke-install "opencv-python" DAN
-# "opencv-contrib-python" BARENGAN — ini gak disarankan (dua-duanya nyediain
-# module `cv2` yang sama, bisa saling timpa file di site-packages). Cukup
-# "opencv-python" aja; project ini gak makai fitur contrib manapun
-# (mediapipe gak butuh contrib).
+# MediaPipe 0.10.14 mendeklarasikan opencv-contrib-python sebagai dependency.
+# Cukup paket itu: jangan pasang opencv-python/headless bersamaan karena
+# semuanya menulis modul cv2 yang sama. Versi 4.11 masih mendukung NumPy 1.x.
